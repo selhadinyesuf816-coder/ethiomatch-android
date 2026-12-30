@@ -144,6 +144,7 @@ class HomeScreen extends StatelessWidget {
 
 
 
+
         stream: docRef.snapshots(),
         builder: (context, snap) {
           final coins = snap.data?.data()?['coins'] ?? 0;

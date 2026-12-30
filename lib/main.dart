@@ -1,9 +1,9 @@
-import 'package:flutter/material.dart';
-import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/material.dart';
 
-void main() async {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
   runApp(const EthioMatchApp());
@@ -17,7 +17,10 @@ class EthioMatchApp extends StatelessWidget {
     return MaterialApp(
       title: 'EthioMatch',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorSchemeSeed: Colors.pink, useMaterial3: true),
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
+        useMaterial3: true,
+      ),
       home: const AuthGate(),
     );
   }
@@ -32,25 +35,28 @@ class AuthGate extends StatelessWidget {
       stream: FirebaseAuth.instance.authStateChanges(),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Scaffold(body: Center(child: CircularProgressIndicator()));
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
         }
-        if (snapshot.hasData) {
-          return HomeScreen(user: snapshot.data!);
+        final user = snapshot.data;
+        if (user == null) {
+          return const AuthScreen();
         }
-        return const LoginScreen();
+        return HomeScreen(user: user);
       },
     );
   }
 }
 
-class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+class AuthScreen extends StatefulWidget {
+  const AuthScreen({super.key});
 
   @override
-  State<LoginScreen> createState() => _LoginScreenState();
+  State<AuthScreen> createState() => _AuthScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> {
+class _AuthScreenState extends State<AuthScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   bool _loading = false;
@@ -62,32 +68,35 @@ class _LoginScreenState extends State<LoginScreen> {
       _error = null;
     });
     try {
-      UserCredential cred;
+      final email = _email.text.trim();
+      final password = _password.text.trim();
       if (isRegister) {
-        cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(
-          email: _email.text.trim(),
-          password: _password.text.trim(),
+        final cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(
+          email: email,
+          password: password,
         );
         await FirebaseFirestore.instance
             .collection('users')
             .doc(cred.user!.uid)
-            .set({
-          'email': cred.user!.email,
-          'coins': 0,
-          'isVip': false,
-          'createdAt': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
+            .set({'email': email, 'coins': 0}, SetOptions(merge: true));
       } else {
         await FirebaseAuth.instance.signInWithEmailAndPassword(
-          email: _email.text.trim(),
-          password: _password.text.trim(),
+          email: email,
+          password: password,
         );
       }
     } on FirebaseAuthException catch (e) {
-      setState(() => _error = e.message ?? 'የመግቢያ ስህተት');
+      setState(() => _error = e.message ?? 'Auth error');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
   }
 
   @override
@@ -99,9 +108,16 @@ class _LoginScreenState extends State<LoginScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            TextField(controller: _email, decoration: const InputDecoration(labelText: 'Email')),
+            TextField(
+              controller: _email,
+              decoration: const InputDecoration(labelText: 'Email'),
+            ),
             const SizedBox(height: 12),
-            TextField(controller: _password, obscureText: true, decoration: const InputDecoration(labelText: 'Password')),
+            TextField(
+              controller: _password,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Password'),
+            ),
             if (_error != null) ...[
               const SizedBox(height: 10),
               Text(_error!, style: const TextStyle(color: Colors.red)),
@@ -109,11 +125,11 @@ class _LoginScreenState extends State<LoginScreen> {
             const SizedBox(height: 16),
             ElevatedButton(
               onPressed: _loading ? null : () => _submit(isRegister: false),
-              child: const Text('ግባ (Login)'),
+              child: const Text('Login'),
             ),
             TextButton(
               onPressed: _loading ? null : () => _submit(isRegister: true),
-              child: const Text('አዲስ አካውንት ክፈት (Register)'),
+              child: const Text('Register'),
             ),
           ],
         ),
@@ -139,23 +155,21 @@ class HomeScreen extends StatelessWidget {
           ),
         ],
       ),
-     body: StreamBuilder<DocumentSnapshot>>(
-
-
-
-
-
-
+      body: StreamBuilder(
         stream: docRef.snapshots(),
         builder: (context, snap) {
-          final coins = snap.data?.data()?['coins'] ?? 0;
+          final raw = snap.data?.data();
+          final coins = (raw is Map<String, dynamic>) ? (raw['coins'] ?? 0) : 0;
           return Center(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text('እንኳን ደህና መጡ: ${user.email ?? ''}'),
+                Text('Email: ${user.email ?? ''}'),
                 const SizedBox(height: 8),
-                Text('ኮይን: $coins', style: Theme.of(context).textTheme.headlineMedium),
+                Text(
+                  'Coins: $coins',
+                  style: Theme.of(context).textTheme.headlineMedium,
+                ),
               ],
             ),
           );

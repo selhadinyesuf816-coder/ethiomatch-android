@@ -140,6 +140,10 @@ class HomeScreen extends StatelessWidget {
         ],
       ),
       body: StreamBuilder<DocumentSnapshot>>(
+
+
+
+
         stream: docRef.snapshots(),
         builder: (context, snap) {
           final coins = snap.data?.data()?['coins'] ?? 0;

@@ -1,937 +1,728 @@
-import 'dart:math';
+import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+
+import 'core/app_theme.dart';
+import 'services/coin_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp();
-  runApp(const EthioMatchApp());
+  bool firebaseReady = false;
+  try {
+    await Firebase.initializeApp();
+    firebaseReady = true;
+  } catch (_) {
+    firebaseReady = false;
+  }
+  runApp(EthioMatchApp(firebaseReady: firebaseReady));
 }
 
 class EthioMatchApp extends StatelessWidget {
-  const EthioMatchApp({super.key});
+  const EthioMatchApp({super.key, required this.firebaseReady});
+
+  final bool firebaseReady;
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'EthioMatch',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFFE91E63)),
-        scaffoldBackgroundColor: const Color(0xFFF9F6F8),
-        useMaterial3: true,
-      ),
-      home: const AuthGate(),
+      theme: buildEthioMatchTheme(),
+      home: EthioMatchHome(firebaseReady: firebaseReady),
     );
   }
 }
 
-class AuthGate extends StatelessWidget {
-  const AuthGate({super.key});
+class EthioMatchHome extends StatefulWidget {
+  const EthioMatchHome({super.key, required this.firebaseReady});
+
+  final bool firebaseReady;
 
   @override
-  Widget build(BuildContext context) {
-    return StreamBuilder<User?>(
-      stream: FirebaseAuth.instance.authStateChanges(),
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const _FindingMatchesScreen();
-        }
-        final user = snapshot.data;
-        if (user == null) {
-          return const AuthScreen();
-        }
-        return MainShell(user: user);
-      },
-    );
-  }
+  State<EthioMatchHome> createState() => _EthioMatchHomeState();
 }
 
-class _FindingMatchesScreen extends StatelessWidget {
-  const _FindingMatchesScreen();
+class _EthioMatchHomeState extends State<EthioMatchHome> {
+  int _tabIndex = 0;
+  int _coins = 100;
+  String _userName = 'Selhadin';
+  String _userBio = 'Addis Ababa • Music, coffee & good vibes';
+  String _gender = 'Male';
 
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFFFCE4EC), Color(0xFFF8BBD0)],
-        ),
-      ),
-      child: const Scaffold(
-        backgroundColor: Colors.transparent,
-        body: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              CircleAvatar(
-                radius: 44,
-                backgroundColor: Color(0xFFE91E63),
-                child: Text('♥', style: TextStyle(fontSize: 38, color: Colors.white)),
-              ),
-              SizedBox(height: 22),
-              Text(
-                'Finding Your Matches',
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF212121),
-                ),
-              ),
-              SizedBox(height: 6),
-              Text('Checking preferences...', style: TextStyle(color: Colors.black54)),
-              SizedBox(height: 20),
-              SizedBox(
-                width: 180,
-                child: LinearProgressIndicator(color: Color(0xFFE91E63)),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
+  final ImagePicker _picker = ImagePicker();
+  final List<File?> _photos = List<File?>.filled(6, null);
 
-class AuthScreen extends StatefulWidget {
-  const AuthScreen({super.key});
+  final List> _profiles = [
+    {
+      'name': 'Selam, 24',
+      'city': 'Addis Ababa',
+      'bio': 'Coffee lover, weekend hikes & live music.',
+      'tag': 'Verified',
+    },
+    {
+      'name': 'Hanna, 22',
+      'city': 'Bahir Dar',
+      'bio': 'Looking for genuine chats & party rooms.',
+      'tag': 'Online',
+    },
+    {
+      'name': 'Meron, 26',
+      'city': 'Hawassa',
+      'bio': 'Photographer & foodie.',
+      'tag': 'VIP',
+    },
+  ];
+  int _profileIndex = 0;
 
-  @override
-  State<AuthScreen> createState() => _AuthScreenState();
-}
+  final List<String> _likedBy = ['Selam (24)', 'Hanna (22)', 'Rahel (25)'];
 
-class _AuthScreenState extends State<AuthScreen> {
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
-  bool _isLogin = true;
-  bool _loading = false;
-  String? _error;
+  final Map<String, List>> _chats = {
+    'Selam (24)': [
+      {'me': false, 'text': 'Hi! Saw your profile on EthioMatch.'},
+      {'me': true, 'text': 'Hey Selam! Welcome to the chat.'},
+    ],
+    'Hanna (22)': [
+      {'me': false, 'text': 'Are you joining the party room tonight?'},
+    ],
+  };
 
-  @override
-  void dispose() {
-    _emailController.dispose();
-    _passwordController.dispose();
-    super.dispose();
+  bool _isLive = false;
+  String _activeRoom = 'Habesha Night Party';
+  final List<String?> _partySeats = ['Host (You)', null, 'Miki', null];
+  final List<String> _liveMessages = [
+    'Welcome to Habesha Night Party!',
+    'Miki joined Seat 3.',
+  ];
+
+  CoinService? get _coinService {
+    if (!widget.firebaseReady) return null;
+    return CoinService(FirebaseFirestore.instance);
   }
 
-  Future<void> _submit() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  @override
+  void initState() {
+    super.initState();
+    _syncCoinsFromFirestore();
+  }
+
+  Future<void> _syncCoinsFromFirestore() async {
+    final user = widget.firebaseReady ? FirebaseAuth.instance.currentUser : null;
+    final service = _coinService;
+    if (user == null || service == null) return;
     try {
-      final email = _emailController.text.trim();
-      final password = _passwordController.text.trim();
-      UserCredential cred;
-      if (_isLogin) {
-        cred = await FirebaseAuth.instance.signInWithEmailAndPassword(
-          email: email,
-          password: password,
-        );
-      } else {
-        cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(
-          email: email,
-          password: password,
-        );
-        final uid = cred.user?.uid;
-        if (uid != null) {
-          await FirebaseFirestore.instance.collection('users').doc(uid).set(
-            {
-              'email': email,
-              'name': email.split('@').first,
-              'coins': 100,
-              'createdAt': FieldValue.serverTimestamp(),
-            },
-            SetOptions(merge: true),
-          );
-        }
+      await service.ensureUserDoc(user.uid, user.email ?? 'user@ethiomatch.app');
+      final snap = await service.userDoc(user.uid).get();
+      final data = snap.data() as Map<String, dynamic>?;
+      final remoteCoins = data?['coins'];
+      if (remoteCoins is int && mounted) {
+        setState(() => _coins = remoteCoins);
       }
-    } on FirebaseAuthException catch (e) {
-      setState(() => _error = e.message ?? 'Authentication error');
-    } catch (e) {
-      setState(() => _error = e.toString());
-    } finally {
-      if (mounted) setState(() => _loading = false);
+    } catch (_) {}
+  }
+
+  Future<void> _changeCoins(int delta, String reason) async {
+    if (delta < 0 && _coins + delta < 0) {
+      _toast('Not enough coins. Recharge first.');
+      _openRechargeSheet();
+      return;
+    }
+    setState(() => _coins += delta);
+    _toast('$reason (${delta > 0 ? '+$delta' : '$delta'} coins)');
+
+    final user = widget.firebaseReady ? FirebaseAuth.instance.currentUser : null;
+    if (user != null && widget.firebaseReady) {
+      try {
+        await FirebaseFirestore.instance.runTransaction((tx) async {
+          final ref = FirebaseFirestore.instance.collection('users').doc(user.uid);
+          final snap = await tx.get(ref);
+          final current = (snap.data()?['coins'] as int?) ?? _coins;
+          final next = (current + delta) < 0 ? 0 : current + delta;
+          tx.set(ref, {'coins': next}, SetOptions(merge: true));
+        });
+      } catch (_) {}
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(_isLogin ? 'EthioMatch Login' : 'Sign Up')),
-      body: Padding(
+  Future<void> _pickPhoto(int slot) async {
+    try {
+      final XFile? file = await _picker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 80,
+      );
+      if (file == null) return;
+      setState(() => _photos[slot] = File(file.path));
+      _toast('Photo ${slot + 1} updated');
+    } catch (e) {
+      _toast('Could not open gallery: $e');
+    }
+  }
+
+  void _toast(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(msg), duration: const Duration(seconds: 2)),
+    );
+  }
+
+  void _openRechargeSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'EthioMatch',
-              style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 24),
-            TextField(
-              controller: _emailController,
-              keyboardType: TextInputType.emailAddress,
-              decoration: const InputDecoration(
-                labelText: 'Email',
-                border: OutlineInputBorder(),
-              ),
+              'Recharge Coins',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 12),
-            TextField(
-              controller: _passwordController,
-              obscureText: true,
-              decoration: const InputDecoration(
-                labelText: 'Password',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 16),
-            if (_error != null) ...[
-              Text(_error!, style: const TextStyle(color: Colors.red)),
-              const SizedBox(height: 12),
-            ],
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: FilledButton(
-                onPressed: _loading ? null : _submit,
-                child: Text(
-                  _loading ? 'Please wait...' : (_isLogin ? 'Login' : 'Create Account'),
+            for (final pack in [
+              (50, '50 Birr'),
+              (120, '100 Birr'),
+              (300, '250 Birr'),
+            ])
+              ListTile(
+                leading: const Icon(Icons.monetization_on, color: AppColors.primary),
+                title: Text('${pack.$1} Coins'),
+                subtitle: Text(pack.$2),
+                trailing: ElevatedButton(
+                  onPressed: () async {
+                    Navigator.pop(ctx);
+                    await _changeCoins(pack.$1, 'Recharged ${pack.$1}');
+                  },
+                  child: const Text('Add'),
                 ),
               ),
-            ),
-            TextButton(
-              onPressed: _loading
-                  ? null
-                  : () => setState(() {
-                        _isLogin = !_isLogin;
-                        _error = null;
-                      }),
-              child: Text(
-                _isLogin ? 'Need an account? Sign up' : 'Already have an account? Login',
-              ),
-            ),
           ],
         ),
       ),
     );
   }
-}
 
-class MainShell extends StatefulWidget {
-  const MainShell({super.key, required this.user});
-  final User user;
-
-  @override
-  State<MainShell> createState() => _MainShellState();
-}
-
-class _MainShellState extends State<MainShell> {
-  int _index = 0;
-
-  @override
-  Widget build(BuildContext context) {
-    final userDocRef =
-        FirebaseFirestore.instance.collection('users').doc(widget.user.uid);
-    final email = widget.user.email ?? 'No email';
-
-    final pages = [
-      _DiscoverProfileTab(userDocRef: userDocRef),
-      const _LikesGridTab(),
-      _ChatAndPartyTab(userDocRef: userDocRef, email: email),
-      _MeProfileTab(userDocRef: userDocRef, email: email, uid: widget.user.uid),
-    ];
-
-    return Scaffold(
-      body: pages[_index],
-      bottomNavigationBar: Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          border: Border(top: BorderSide(color: Color(0xFFECE6EA))),
-        ),
-        child: SafeArea(
-          top: false,
-          child: SizedBox(
-            height: 62,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                _NavBtn(
-                  glyph: '⌂',
-                  label: 'Match',
-                  active: _index == 0,
-                  onTap: () => setState(() => _index = 0),
-                ),
-                _NavBtn(
-                  glyph: '♡',
-                  label: 'Likes',
-                  active: _index == 1,
-                  onTap: () => setState(() => _index = 1),
-                ),
-                _NavBtn(
-                  glyph: '✉',
-                  label: 'Chat',
-                  active: _index == 2,
-                  onTap: () => setState(() => _index = 2),
-                ),
-                _NavBtn(
-                  glyph: '☺',
-                  label: 'Me',
-                  active: _index == 3,
-                  onTap: () => setState(() => _index = 3),
-                ),
-              ],
+  void _openChatSheet(String person) {
+    final controller = TextEditingController();
+    _chats.putIfAbsent(person, () => []);
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final messages = _chats[person]!;
+          return Padding(
+            padding: EdgeInsets.only(
+              left: 16,
+              right: 16,
+              top: 16,
+              bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
             ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _NavBtn extends StatelessWidget {
-  const _NavBtn({
-    required this.glyph,
-    required this.label,
-    required this.active,
-    required this.onTap,
-  });
-  final String glyph;
-  final String label;
-  final bool active;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = active ? const Color(0xFFE91E63) : Colors.black54;
-    return InkWell(
-      onTap: onTap,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
-            glyph,
-            style: TextStyle(fontSize: 20, color: color, fontWeight: FontWeight.bold),
-          ),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              color: color,
-              fontWeight: active ? FontWeight.w700 : FontWeight.w400,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DiscoverProfileTab extends StatefulWidget {
-  const _DiscoverProfileTab({required this.userDocRef});
-  final DocumentReference userDocRef;
-
-  @override
-  State<_DiscoverProfileTab> createState() => _DiscoverProfileTabState();
-}
-
-class _DiscoverProfileTabState extends State<_DiscoverProfileTab> {
-  int _idx = 0;
-
-  final _profiles = [
-    {
-      'name': 'Semu, 23',
-      'tagline': 'beautiful future together',
-      'location': 'Addis Ababa, Ethiopia · 248 km away',
-      'religion': 'Orthodox',
-      'goal': 'Long-term partner',
-      'profession': 'Sales',
-      'education': 'Some college',
-      'languages': ['Amharic', 'Tigrigna', 'English'],
-      'interests': ['Yoga', 'Cultural Experiences', 'Movies', 'Hiking', 'Beach'],
-    },
-    {
-      'name': 'Hana, 25',
-      'tagline': 'coffee, music & honest talks',
-      'location': 'Bahir Dar, Ethiopia · 110 km away',
-      'religion': 'Orthodox',
-      'goal': 'Serious relationship',
-      'profession': 'Designer',
-      'education': 'Bachelor degree',
-      'languages': ['Amharic', 'English'],
-      'interests': ['Music', 'Travel', 'Books', 'Cafes'],
-    },
-  ];
-
-  void _next(String action) {
-    final name = (_profiles[_idx]['name'] as String?) ?? '';
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('$action $name'),
-        duration: const Duration(milliseconds: 700),
-      ),
-    );
-    setState(() => _idx = (_idx + 1) % _profiles.length);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final p = _profiles[_idx];
-    final langs = (p['languages'] as List<dynamic>?) ?? const [];
-    final interests = (p['interests'] as List<dynamic>?) ?? const [];
-    final tagline = (p['tagline'] as String?) ?? '';
-    final name = (p['name'] as String?) ?? '';
-
-    return SafeArea(
-      child: Stack(
-        children: [
-          ListView(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 100),
-            children: [
-              Text(tagline, style: const TextStyle(color: Colors.black54, fontSize: 15)),
-              Row(
+            child: SizedBox(
+              height: 420,
+              child: Column(
                 children: [
-                  Text(name, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
-                  const SizedBox(width: 8),
-                  const CircleAvatar(
-                    radius: 11,
-                    backgroundColor: Color(0xFF1E88E5),
-                    child: Text(
-                      'v',
-                      style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        person,
+                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                      ),
+                      TextButton.icon(
+                        onPressed: () async {
+                          await _changeCoins(-20, 'Sent Rose to $person');
+                          setModalState(() {
+                            messages.add({'me': true, 'text': '🌹 Sent a Rose (20 coins)'});
+                          });
+                          setState(() {});
+                        },
+                        icon: const Icon(Icons.local_florist, size: 18),
+                        label: const Text('Gift 20'),
+                      ),
+                    ],
+                  ),
+                  const Divider(),
+                  Expanded(
+                    child: ListView.builder(
+                      itemCount: messages.length,
+                      itemBuilder: (_, i) {
+                        final m = messages[i];
+                        final isMe = m['me'] == true;
+                        return Align(
+                          alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
+                          child: Container(
+                            margin: const EdgeInsets.symmetric(vertical: 4),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: isMe ? AppColors.primary : Colors.grey.shade200,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Text(
+                              m['text'] as String,
+                              style: TextStyle(color: isMe ? Colors.white : Colors.black87),
+                            ),
+                          ),
+                        );
+                      },
                     ),
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: controller,
+                          decoration: const InputDecoration(hintText: 'Write a message...'),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.send, color: AppColors.primary),
+                        onPressed: () {
+                          final text = controller.text.trim();
+                          if (text.isEmpty) return;
+                          controller.clear();
+                          setModalState(() => messages.add({'me': true, 'text': text}));
+                          setState(() {});
+                        },
+                      ),
+                    ],
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
-              _InfoCard(title: 'LOCATION', value: (p['location'] as String?) ?? '', badge: 'LOC'),
-              _InfoCard(title: 'RELIGION', value: (p['religion'] as String?) ?? '', badge: 'REL'),
-              _InfoCard(title: 'RELATIONSHIP GOAL', value: (p['goal'] as String?) ?? '', badge: 'GOAL'),
-              _InfoCard(title: 'PROFESSION', value: (p['profession'] as String?) ?? '', badge: 'JOB'),
-              _InfoCard(title: 'EDUCATION', value: (p['education'] as String?) ?? '', badge: 'EDU'),
-              _ChipCard(title: 'LANGUAGE', items: langs),
-              _ChipCard(title: 'INTERESTS', items: interests),
-            ],
-          ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 14,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                _ActionCircle(
-                  label: 'X',
-                  color: Colors.white,
-                  textColor: const Color(0xFFE91E63),
-                  onTap: () => _next('Passed'),
-                ),
-                const SizedBox(width: 18),
-                _ActionCircle(
-                  label: 'MSG',
-                  color: const Color(0xFF424242),
-                  textColor: Colors.white,
-                  onTap: () => _next('Messaged'),
-                ),
-                const SizedBox(width: 18),
-                _ActionCircle(
-                  label: 'LIKE',
-                  color: const Color(0xFFE91E63),
-                  textColor: Colors.white,
-                  onTap: () => _next('Liked'),
-                ),
-              ],
             ),
-          ),
-        ],
+          );
+        },
       ),
     );
   }
-}
 
-class _InfoCard extends StatelessWidget {
-  const _InfoCard({required this.title, required this.value, required this.badge});
-  final String title;
-  final String value;
-  final String badge;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
+  Widget _buildMatchTab() {
+    final p = _profiles[_profileIndex % _profiles.length];
+    return Padding(
+      padding: const EdgeInsets.all(16),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: const TextStyle(fontSize: 11, color: Colors.black54, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Text(
-                badge,
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFFE91E63)),
-              ),
-              const SizedBox(width: 8),
-              Expanded(child: Text(value, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ChipCard extends StatelessWidget {
-  const _ChipCard({required this.title, required this.items});
-  final String title;
-  final List<dynamic> items;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: const TextStyle(fontSize: 11, color: Colors.black54, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final item in items)
-                Chip(label: Text('$item'), backgroundColor: const Color(0xFFF7F4F7)),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ActionCircle extends StatelessWidget {
-  const _ActionCircle({
-    required this.label,
-    required this.color,
-    required this.textColor,
-    required this.onTap,
-  });
-  final String label;
-  final Color color;
-  final Color textColor;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(32),
-      child: Container(
-        width: 58,
-        height: 58,
-        decoration: BoxDecoration(
-          color: color,
-          shape: BoxShape.circle,
-          boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 8)],
-        ),
-        alignment: Alignment.center,
-        child: Text(label, style: TextStyle(fontSize: 13, color: textColor, fontWeight: FontWeight.bold)),
-      ),
-    );
-  }
-}
-
-class _LikesGridTab extends StatefulWidget {
-  const _LikesGridTab();
-
-  @override
-  State<_LikesGridTab> createState() => _LikesGridTabState();
-}
-
-class _LikesGridTabState extends State<_LikesGridTab> {
-  int _seg = 1;
-
-  @override
-  Widget build(BuildContext context) {
-    final labels = ['Received', 'Sent', 'Passed'];
-    final people = [
-      {'name': 'Heru, 25', 'dist': 'Ethiopia · 287 km', 'color': const Color(0xFFD7CCC8)},
-      {'name': 'Rich, 29', 'dist': 'Ethiopia · 60 km', 'color': const Color(0xFFF8BBD0)},
-      {'name': 'Mahi, 24', 'dist': 'Ethiopia · 190 km', 'color': const Color(0xFFE1BEE7)},
-      {'name': 'Sara, 26', 'dist': 'Ethiopia · 85 km', 'color': const Color(0xFFBBDEFB)},
-    ];
-
-    return SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(14),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(color: const Color(0xFFEDE7EC), borderRadius: BorderRadius.circular(14)),
-            child: Row(
-              children: [
-                for (int i = 0; i < labels.length; i++)
-                  Expanded(
-                    child: InkWell(
-                      onTap: () => setState(() => _seg = i),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        decoration: BoxDecoration(
-                          color: _seg == i ? Colors.white : Colors.transparent,
-                          borderRadius: BorderRadius.circular(11),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          labels[i],
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            color: _seg == i ? const Color(0xFFE91E63) : Colors.black54,
-                          ),
-                        ),
+          Expanded(
+            child: Card(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+              elevation: 4,
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(24),
+                  gradient: const LinearGradient(
+                    colors: [AppColors.primary, AppColors.accentPurple],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Chip(label: Text(p['tag']!)),
+                    const SizedBox(height: 8),
+                    Text(
+                      p['name']!,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 30,
+                        fontWeight: FontWeight.bold,
                       ),
                     ),
-                  ),
-              ],
+                    Text(p['city']!, style: const TextStyle(color: Colors.white70)),
+                    const SizedBox(height: 8),
+                    Text(p['bio']!, style: const TextStyle(color: Colors.white)),
+                  ],
+                ),
+              ),
             ),
           ),
           const SizedBox(height: 16),
-          const Text(
-            "People you're interested in",
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              FloatingActionButton(
+                heroTag: 'pass',
+                backgroundColor: Colors.white,
+                onPressed: () {
+                  setState(() => _profileIndex++);
+                  _toast('Skipped ${p['name']}');
+                },
+                child: const Icon(Icons.close, color: Colors.red),
+              ),
+              FloatingActionButton(
+                heroTag: 'super',
+                backgroundColor: AppColors.accentPurple,
+                onPressed: () async {
+                  await _changeCoins(-15, 'Super Like ${p['name']}');
+                  setState(() {
+                    _likedBy.insert(0, '${p['name']} (Super)');
+                    _profileIndex++;
+                  });
+                },
+                child: const Icon(Icons.star, color: Colors.white),
+              ),
+              FloatingActionButton(
+                heroTag: 'like',
+                backgroundColor: AppColors.primary,
+                onPressed: () {
+                  setState(() {
+                    _likedBy.insert(0, p['name']!);
+                    _profileIndex++;
+                  });
+                  _toast('Liked ${p['name']}');
+                },
+                child: const Icon(Icons.favorite, color: Colors.white),
+              ),
+            ],
           ),
-          const Text(
-            'You made the first move. See who catches your eye next.',
-            style: TextStyle(color: Colors.black54),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLikesTab() {
+    return ListView.builder(
+      padding: const EdgeInsets.all(16),
+      itemCount: _likedBy.length,
+      itemBuilder: (_, i) {
+        final person = _likedBy[i];
+        return Card(
+          child: ListTile(
+            leading: const CircleAvatar(child: Icon(Icons.favorite)),
+            title: Text(person),
+            subtitle: const Text('Tap to chat or send a gift'),
+            trailing: IconButton(
+              icon: const Icon(Icons.chat_bubble, color: AppColors.primary),
+              onPressed: () => _openChatSheet(person),
+            ),
+            onTap: () => _openChatSheet(person),
           ),
-          const SizedBox(height: 14),
+        );
+      },
+    );
+  }
+
+  Widget _buildChatTab() {
+    final names = _chats.keys.toList();
+    return ListView.builder(
+      padding: const EdgeInsets.all(16),
+      itemCount: names.length,
+      itemBuilder: (_, i) {
+        final name = names[i];
+        final last = _chats[name]!.last['text'] as String;
+        return Card(
+          child: ListTile(
+            leading: CircleAvatar(child: Text(name[0])),
+            title: Text(name),
+            subtitle: Text(last, maxLines: 1, overflow: TextOverflow.ellipsis),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _openChatSheet(name),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildLiveTab() {
+    final msgCtrl = TextEditingController();
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Card(
+            color: AppColors.darkCard,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  Icon(
+                    _isLive ? Icons.sensors : Icons.live_tv,
+                    color: _isLive ? Colors.redAccent : Colors.white70,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _activeRoom,
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                        ),
+                        Text(
+                          _isLive ? 'LIVE NOW • Party Room Active' : 'Offline • Tap Go Live',
+                          style: const TextStyle(color: Colors.white70, fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ),
+                  ElevatedButton(
+                    onPressed: () {
+                      setState(() {
+                        _isLive = !_isLive;
+                        _liveMessages.add(
+                          _isLive ? '$_userName went LIVE!' : '$_userName ended the live.',
+                        );
+                      });
+                    },
+                    child: Text(_isLive ? 'End Live' : 'Go Live'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          const Text('Party Room Seats', style: TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
           GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            itemCount: people.length,
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              crossAxisSpacing: 10,
-              mainAxisSpacing: 10,
-              childAspectRatio: 0.72,
+              crossAxisCount: 4,
+              crossAxisSpacing: 8,
+              mainAxisSpacing: 8,
             ),
+            itemCount: _partySeats.length,
             itemBuilder: (_, i) {
-              final person = people[i];
-              final pName = (person['name'] as String?) ?? '';
-              final pDist = (person['dist'] as String?) ?? '';
-              return Container(
-                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: person['color'] as Color,
-                          borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          pName.isNotEmpty ? pName[0] : '?',
-                          style: const TextStyle(fontSize: 42, fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.all(10),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(pName, style: const TextStyle(fontWeight: FontWeight.bold)),
-                          Text(pDist, style: const TextStyle(fontSize: 12, color: Colors.black54)),
-                        ],
-                      ),
+              final occupant = _partySeats[i];
+              return InkWell(
+                onTap: () {
+                  setState(() {
+                    _partySeats[i] = occupant == null ? _userName : null;
+                    _liveMessages.add(
+                      occupant == null
+                          ? '$_userName took Seat ${i + 1}'
+                          : 'Seat ${i + 1} is now open',
+                    );
+                  });
+                },
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: occupant == null ? Colors.grey.shade200 : AppColors.primary.withOpacity(0.15),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppColors.primary),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(occupant == null ? Icons.event_seat : Icons.mic),
+                      Text(occupant ?? 'Seat ${i + 1}', style: const TextStyle(fontSize: 11)),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 12),
+          Expanded(
+            child: ListView.builder(
+              itemCount: _liveMessages.length,
+              itemBuilder: (_, i) => ListTile(
+                dense: true,
+                leading: const Icon(Icons.bolt, size: 16),
+                title: Text(_liveMessages[i]),
+              ),
+            ),
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: msgCtrl,
+                  decoration: const InputDecoration(hintText: 'Say something in party...'),
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.send, color: AppColors.primary),
+                onPressed: () {
+                  final t = msgCtrl.text.trim();
+                  if (t.isEmpty) return;
+                  msgCtrl.clear();
+                  setState(() => _liveMessages.add('$_userName: $t'));
+                },
+              ),
+              IconButton(
+                icon: const Icon(Icons.card_giftcard, color: AppColors.accentPurple),
+                onPressed: () async {
+                  await _changeCoins(-30, 'Sent Party Gift');
+                  setState(() => _liveMessages.add('$_userName sent a VIP Gift (30 coins)!'));
+                },
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMeTab() {
+    final labels = ['Main', 'Photo 2', 'Photo 3', 'Photo 4', 'Photo 5', '+'];
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        children: [
+          CircleAvatar(
+            radius: 42,
+            backgroundColor: AppColors.primary.withOpacity(0.15),
+            backgroundImage: _photos[0] != null ? FileImage(_photos[0]!) : null,
+            child: _photos[0] == null
+                ? Text(
+                    _userName[0].toUpperCase(),
+                    style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
+                  )
+                : null,
+          ),
+          const SizedBox(height: 10),
+          Text(_userName, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          Text(_userBio, style: const TextStyle(color: Colors.grey)),
+          const SizedBox(height: 16),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.monetization_on, color: AppColors.primary),
+              title: Text('$_coins Coins'),
+              subtitle: const Text('Tap to recharge'),
+              trailing: ElevatedButton(
+                onPressed: _openRechargeSheet,
+                child: const Text('+ Coins'),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              crossAxisSpacing: 8,
+              mainAxisSpacing: 8,
+            ),
+            itemCount: 6,
+            itemBuilder: (_, i) {
+              final img = _photos[i];
+              return InkWell(
+                onTap: () => _pickPhoto(i),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: Colors.black12),
+                    image: img != null
+                        ? DecorationImage(image: FileImage(img), fit: BoxFit.cover)
+                        : null,
+                  ),
+                  child: img == null
+                      ? Center(child: Text(labels[i], style: const TextStyle(fontWeight: FontWeight.w600)))
+                      : null,
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 16),
+          ListTile(
+            title: const Text('Gender'),
+            trailing: DropdownButton<String>(
+              value: _gender,
+              items: const [
+                DropdownMenuItem(value: 'Male', child: Text('Male')),
+                DropdownMenuItem(value: 'Female', child: Text('Female')),
+              ],
+              onChanged: (v) {
+                if (v != null) setState(() => _gender = v);
+              },
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.edit),
+            title: const Text('Edit Name & Bio'),
+            onTap: () {
+              final nameC = TextEditingController(text: _userName);
+              final bioC = TextEditingController(text: _userBio);
+              showDialog<void>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: const Text('Edit Profile'),
+                  content: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextField(controller: nameC, decoration: const InputDecoration(labelText: 'Name')),
+                      TextField(controller: bioC, decoration: const InputDecoration(labelText: 'Bio')),
+                    ],
+                  ),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+                    ElevatedButton(
+                      onPressed: () {
+                        setState(() {
+                          _userName = nameC.text.trim().isEmpty ? _userName : nameC.text.trim();
+                          _userBio = bioC.text.trim();
+                        });
+                        Navigator.pop(ctx);
+                      },
+                      child: const Text('Save'),
                     ),
                   ],
                 ),
               );
             },
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ChatAndPartyTab extends StatelessWidget {
-  const _ChatAndPartyTab({required this.userDocRef, required this.email});
-  final DocumentReference userDocRef;
-  final String email;
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(14),
-        children: [
-          const Center(
-            child: Text('Chat & Party', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-          ),
-          const SizedBox(height: 14),
-          Card(
-            child: ListTile(
-              leading: const CircleAvatar(child: Text('♥')),
-              title: const Text('Online Match'),
-              subtitle: const Text('Quick match in Ethiopia'),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const _FindingMatchesScreen()),
-              ),
-            ),
-          ),
-          Card(
-            child: ListTile(
-              leading: const CircleAvatar(child: Text('GAME')),
-              title: const Text('Coin Game (Heads / Tails)'),
-              subtitle: const Text('Wager 10 coins in Firestore'),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => _CoinGameScreen(userDocRef: userDocRef),
-                ),
-              ),
-            ),
-          ),
-          Card(
-            child: ListTile(
-              leading: const CircleAvatar(child: Text('OK')),
-              title: const Text('EthioMatch Official'),
-              subtitle: Text('Signed in as $email'),
-            ),
+          ListTile(
+            leading: const Icon(Icons.logout, color: Colors.red),
+            title: const Text('Logout'),
+            onTap: () async {
+              if (widget.firebaseReady) {
+                try {
+                  await FirebaseAuth.instance.signOut();
+                } catch (_) {}
+              }
+              _toast('Signed out');
+            },
           ),
         ],
       ),
     );
   }
-}
-
-class _MeProfileTab extends StatelessWidget {
-  const _MeProfileTab({
-    required this.userDocRef,
-    required this.email,
-    required this.uid,
-  });
-  final DocumentReference userDocRef;
-  final String email;
-  final String uid;
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      child: StreamBuilder<DocumentSnapshot<Object?>>(
-        stream: userDocRef.snapshots(),
-        builder: (context, snap) {
-          final raw = snap.data?.data();
-          final map = raw is Map ? raw : const <Object?, Object?>{};
-          final coins = (map['coins'] as num?)?.toInt() ?? 0;
+    final tabs = [
+      _buildMatchTab(),
+      _buildLikesTab(),
+      _buildChatTab(),
+      _buildLiveTab(),
+      _buildMeTab(),
+    ];
+    final titles = ['EthioMatch', 'Likes', 'Chat', 'Live & Party', 'Me'];
 
-          return ListView(
-            padding: const EdgeInsets.all(14),
-            children: [
-              Row(
-                children: [
-                  Chip(label: Text('◆ $coins Coins')),
-                  const Spacer(),
-                  TextButton(
-                    onPressed: () => FirebaseAuth.instance.signOut(),
-                    child: const Text('Logout'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Center(
-                child: Column(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(color: const Color(0xFFE91E63), width: 3),
-                      ),
-                      child: CircleAvatar(
-                        radius: 46,
-                        child: Text(
-                          email.isNotEmpty ? email[0].toUpperCase() : 'U',
-                          style: const TextStyle(fontSize: 32),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      email.split('@').first,
-                      style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-                    ),
-                    Text(email, style: const TextStyle(color: Colors.black54)),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('Photos', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                    const SizedBox(height: 10),
-                    GridView.count(
-                      crossAxisCount: 3,
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      crossAxisSpacing: 8,
-                      mainAxisSpacing: 8,
-                      children: [
-                        Container(
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFCE4EC),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          alignment: Alignment.center,
-                          child: const Text('Main'),
-                        ),
-                        for (int i = 0; i < 4; i++)
-                          Container(
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF3E5F5),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            alignment: Alignment.center,
-                            child: Text('Photo ${i + 2}'),
-                          ),
-                        Container(
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF5F5F5),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          alignment: Alignment.center,
-                          child: const Text('+', style: TextStyle(fontSize: 28, color: Color(0xFFE91E63))),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              Card(
-                child: ListTile(
-                  title: const Text('Recharge Coins (Test)'),
-                  subtitle: const Text('Add +50 coins to Firestore'),
-                  trailing: FilledButton(
-                    onPressed: () => userDocRef.set({'coins': coins + 50}, SetOptions(merge: true)),
-                    child: const Text('+50'),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              const _ProfileRow(label: 'Gender', value: 'Male'),
-              const _ProfileRow(label: 'Age', value: '27 years'),
-              const _ProfileRow(label: 'Religion', value: 'Unspecified'),
-              const _ProfileRow(label: 'Relationship goal', value: 'Unspecified'),
-              const _ProfileRow(label: 'Height', value: '1.71 m'),
-              const _ProfileRow(label: 'Education', value: 'Unspecified'),
-              const _ProfileRow(label: 'Job', value: 'Unspecified'),
-              const SizedBox(height: 8),
-              Text('UID: $uid', style: const TextStyle(fontSize: 12, color: Colors.black45)),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _ProfileRow extends StatelessWidget {
-  const _ProfileRow({required this.label, required this.value});
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
-      child: Row(
-        children: [
-          Text(label, style: const TextStyle(color: Colors.black87)),
-          const Spacer(),
-          Text(value, style: const TextStyle(color: Colors.black54)),
-        ],
-      ),
-    );
-  }
-}
-
-class _CoinGameScreen extends StatefulWidget {
-  const _CoinGameScreen({required this.userDocRef});
-  final DocumentReference userDocRef;
-
-  @override
-  State<_CoinGameScreen> createState() => _CoinGameScreenState();
-}
-
-class _CoinGameScreenState extends State<_CoinGameScreen> {
-  final Random _rng = Random();
-  String _status = 'Pick Heads or Tails (10 coins)';
-  bool _busy = false;
-
-  Future<void> _flip(bool pickHeads) async {
-    setState(() => _busy = true);
-    try {
-      final won = _rng.nextBool() == pickHeads;
-      await FirebaseFirestore.instance.runTransaction((tx) async {
-        final snap = await tx.get(widget.userDocRef);
-        final raw = snap.data();
-        final data = raw is Map ? raw : const <Object?, Object?>{};
-        final current = (data['coins'] as num?)?.toInt() ?? 0;
-        final next = won ? current + 10 : max(0, current - 10);
-        tx.set(widget.userDocRef, {'coins': next}, SetOptions(merge: true));
-      });
-      setState(() => _status = won ? 'Won +10 coins!' : 'Missed! -10 coins');
-    } catch (e) {
-      setState(() => _status = 'Error: $e');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Coin Game')),
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(_status, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 20),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                FilledButton(onPressed: _busy ? null : () => _flip(true), child: const Text('Heads')),
-                const SizedBox(width: 16),
-                FilledButton.tonal(onPressed: _busy ? null : () => _flip(false), child: const Text('Tails')),
-              ],
-            ),
-          ],
-        ),
+      appBar: AppBar(
+        title: Text(titles[_tabIndex]),
+        actions: [
+          TextButton.icon(
+            onPressed: _openRechargeSheet,
+            icon: const Icon(Icons.monetization_on, size: 18),
+            label: Text('$_coins'),
+          ),
+        ],
+      ),
+      body: tabs[_tabIndex],
+      bottomNavigationBar: BottomNavigationBar(
+        currentIndex: _tabIndex,
+        type: BottomNavigationBarType.fixed,
+        selectedItemColor: AppColors.primary,
+        onTap: (i) => setState(() => _tabIndex = i),
+        items: const [
+          BottomNavigationBarItem(icon: Icon(Icons.local_fire_department), label: 'Match'),
+          BottomNavigationBarItem(icon: Icon(Icons.favorite_border), label: 'Likes'),
+          BottomNavigationBarItem(icon: Icon(Icons.chat_bubble_outline), label: 'Chat'),
+          BottomNavigationBarItem(icon: Icon(Icons.live_tv), label: 'Live'),
+          BottomNavigationBarItem(icon: Icon(Icons.person_outline), label: 'Me'),
+        ],
       ),
     );
   }

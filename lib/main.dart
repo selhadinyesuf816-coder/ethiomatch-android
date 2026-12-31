@@ -297,8 +297,7 @@ class _DiscoverProfileTab extends StatefulWidget {
 class _DiscoverProfileTabState extends State<_DiscoverProfileTab> {
   int _idx = 0;
 
-  class _DiscoverProfileTabState extends State<_DiscoverProfileTab> {
-  int _idx = 0;
+
 
   final _profiles = [
     {

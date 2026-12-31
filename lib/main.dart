@@ -179,13 +179,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final userDocRef = FirebaseFirestore.instance
-        .collection('users')
-        .doc(widget.user.uid)
-        .withConverter>(
-          fromFirestore: (snap, _) => snap.data() ?? <String, dynamic>{},
-          toFirestore: (data, _) => data,
-        );
+    final userDocRef =
+        FirebaseFirestore.instance.collection('users').doc(widget.user.uid);
     final email = widget.user.email ?? 'No email';
 
     final pages = [
@@ -234,18 +229,19 @@ class _HomeTab extends StatelessWidget {
 
 class _CoinsTab extends StatelessWidget {
   const _CoinsTab({required this.userDocRef, required this.email});
-  final DocumentReference> userDocRef;
+  final DocumentReference userDocRef;
   final String email;
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<DocumentSnapshot>>(
+    return StreamBuilder<DocumentSnapshot>(
       stream: userDocRef.snapshots(),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
         }
-        final data = snapshot.data?.data() ?? <String, dynamic>{};
+        final raw = snapshot.data?.data();
+        final data = raw is Map ? raw : const {};
         final coins = (data['coins'] as num?)?.toInt() ?? 0;
 
         return Center(
@@ -273,7 +269,7 @@ class _CoinsTab extends StatelessWidget {
 
 class _GameTab extends StatefulWidget {
   const _GameTab({required this.userDocRef});
-  final DocumentReference> userDocRef;
+  final DocumentReference userDocRef;
 
   @override
   State<_GameTab> createState() => _GameTabState();
@@ -290,7 +286,8 @@ class _GameTabState extends State<_GameTab> {
       final won = _rng.nextBool() == pickHeads;
       await FirebaseFirestore.instance.runTransaction((tx) async {
         final snap = await tx.get(widget.userDocRef);
-        final data = snap.data() ?? <String, dynamic>{};
+        final raw = snap.data();
+        final data = raw is Map ? raw : const {};
         final currentCoins = (data['coins'] as num?)?.toInt() ?? 0;
         final nextCoins = won ? currentCoins + 10 : max(0, currentCoins - 10);
         tx.set(

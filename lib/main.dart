@@ -344,7 +344,7 @@ class _DiscoverProfileTab extends StatefulWidget {
 class _DiscoverProfileTabState extends State<_DiscoverProfileTab> {
   int _idx = 0;
 
-  final List> _profiles = [
+  final _profiles = [
     {
       'name': 'Semu, 23',
       'tagline': 'beautiful future together',

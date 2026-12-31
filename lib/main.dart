@@ -56,7 +56,7 @@ class _EthioMatchHomeState extends State<EthioMatchHome> {
   final ImagePicker _picker = ImagePicker();
   final List<File?> _photos = List<File?>.filled(6, null);
 
-  final List> _profiles = [
+final List> _profiles = [
     {
       'name': 'Selam, 24',
       'city': 'Addis Ababa',

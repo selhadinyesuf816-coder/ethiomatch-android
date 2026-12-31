@@ -143,7 +143,9 @@ class _AuthScreenState extends State<AuthScreen> {
               width: double.infinity,
               child: ElevatedButton(
                 onPressed: _loading ? null : _submit,
-                child: Text(_loading ? 'Please wait...' : (_isLogin ? 'Login' : 'Create Account')),
+                child: Text(
+                  _loading ? 'Please wait...' : (_isLogin ? 'Login' : 'Create Account'),
+                ),
               ),
             ),
             TextButton(
@@ -177,8 +179,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final userDocRef =
-        FirebaseFirestore.instance.collection('users').doc(widget.user.uid);
+    final userDocRef = FirebaseFirestore.instance
+        .collection('users')
+        .doc(widget.user.uid)
+        .withConverter>(
+          fromFirestore: (snap, _) => snap.data() ?? <String, dynamic>{},
+          toFirestore: (data, _) => data,
+        );
     final email = widget.user.email ?? 'No email';
 
     final pages = [
@@ -249,8 +256,7 @@ class _CoinsTab extends StatelessWidget {
               const SizedBox(height: 10),
               Text(
                 'Coins: $coins',
-                style:
-                    const TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
+                style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 12),
               const Text(

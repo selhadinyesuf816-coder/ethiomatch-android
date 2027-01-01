@@ -5,7 +5,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
-
 import 'core/app_theme.dart';
 import 'services/coin_service.dart';
 
@@ -53,10 +52,9 @@ class _EthioMatchHomeState extends State<EthioMatchHome> {
   String _userBio = 'Addis Ababa • Music, coffee & good vibes';
   String _gender = 'Male';
 
-
   final List<File?> _photos = List<File?>.filled(6, null);
 
-final List> _profiles = [];
+  final List> _profiles = [
     {
       'name': 'Selam, 24',
       'city': 'Addis Ababa',
@@ -76,11 +74,12 @@ final List> _profiles = [];
       'tag': 'VIP',
     },
   ];
+
   int _profileIndex = 0;
 
   final List<String> _likedBy = ['Selam (24)', 'Hanna (22)', 'Rahel (25)'];
 
- final Map<String, List<dynamic>> _chats = {
+  final Map<String, List>> _chats = {
     'Selam (24)': [
       {'me': false, 'text': 'Hi! Saw your profile on EthioMatch.'},
       {'me': true, 'text': 'Hey Selam! Welcome to the chat.'},
@@ -124,37 +123,28 @@ final List> _profiles = [];
     } catch (_) {}
   }
 
-Future<void> _changeCoins(int delta, String reason) async {
-  if (delta < 0 && _coins + delta < 0) {
-    _toast('Not enough coins. Recharge first.');
-    return;
-  }
-
-  final user = widget.firebaseReady ? FirebaseAuth.instance.currentUser : null;
-      try {
-        await FirebaseFirestore.instance.runTransaction((tx) async {
-          final ref = FirebaseFirestore.instance.collection('users').doc(user.uid);
-          final snap = await tx.get(ref);
-          final current = (snap.data()?['coins'] as int?) ?? _coins;
-          final next = (current + delta) < 0 ? 0 : current + delta;
-          tx.set(ref, {'coins': next}, SetOptions(merge: true));
-        });
-      } catch (_) {}
+  Future<void> _changeCoins(int delta, String reason) async {
+    if (delta < 0 && _coins + delta < 0) {
+      _toast('Not enough coins. Recharge first.');
+      return;
     }
-  }
 
-  Future<void> _pickPhoto(int slot) async {
+    setState(() {
+      _coins = (_coins + delta) < 0 ? 0 : _coins + delta;
+    });
+
+    final user = widget.firebaseReady ? FirebaseAuth.instance.currentUser : null;
+    if (user == null) return;
+
     try {
-      final XFile? file = await _picker.pickImage(
-        source: ImageSource.gallery,
-        imageQuality: 80,
-      );
-      if (file == null) return;
-      setState(() => _photos[slot] = File(file.path));
-      _toast('Photo ${slot + 1} updated');
-    } catch (e) {
-      _toast('Could not open gallery: $e');
-    }
+      await FirebaseFirestore.instance.runTransaction((tx) async {
+        final ref = FirebaseFirestore.instance.collection('users').doc(user.uid);
+        final snap = await tx.get(ref);
+        final current = (snap.data()?['coins'] as int?) ?? _coins;
+        final next = (current + delta) < 0 ? 0 : current + delta;
+        tx.set(ref, {'coins': next}, SetOptions(merge: true));
+      });
+    } catch (_) {}
   }
 
   void _toast(String msg) {
@@ -164,91 +154,114 @@ Future<void> _changeCoins(int delta, String reason) async {
     );
   }
 
+  Future<void> _pickPhoto(int slot) async {
+    _toast('Photo picker is disabled in this build (slot ${slot + 1}).');
+  }
+
   void _openRechargeSheet() {
+    final packs = [
+      (50, '50 Birr'),
+      (120, '100 Birr'),
+      (300, '250 Birr'),
+    ];
+
     showModalBottomSheet<void>(
       context: context,
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Recharge Coins',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 12),
-            for (final pack in [
-              (50, '50 Birr'),
-              (120, '100 Birr'),
-              (300, '250 Birr'),
-            ])
-              ListTile(
-                leading: const Icon(Icons.monetization_on, color: AppColors.primary),
-                title: Text('${pack.$1} Coins'),
-                subtitle: Text(pack.$2),
-                trailing: ElevatedButton(
-                  onPressed: () async {
-                    Navigator.pop(ctx);
-                    await _changeCoins(pack.$1, 'Recharged ${pack.$1}');
-                  },
-                  child: const Text('Add'),
-                ),
+      builder: (ctx) {
+        return Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Recharge Coins',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
-          ],
-        ),
-      ),
+              const SizedBox(height: 12),
+              for (final pack in packs)
+                ListTile(
+                  leading: const Icon(Icons.monetization_on, color: AppColors.primary),
+                  title: Text('${pack.$1} Coins'),
+                  subtitle: Text(pack.$2),
+                  trailing: ElevatedButton(
+                    onPressed: () async {
+                      Navigator.pop(ctx);
+                      await _changeCoins(pack.$1, 'Recharged ${pack.$2}');
+                    },
+                    child: const Text('Add'),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 
   void _openChatSheet(String person) {
-child: Column(
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  person,
-                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-                ),
-                TextButton.icon(
-                  onPressed: () async {
-                    await _changeCoins(-20, 'Sent Rose to $person');
-                    setModalState(() {
-                      messages.add({'me': true, 'text': '🌹 Sent a Rose (20 coins)'});
-                    });
-                    setState(() {});
-                  },
-                  icon: const Icon(Icons.local_florist, size: 18),
-                  label: const Text('Gift 20'),
-                ),
-              ],
+    final controller = TextEditingController();
+    _chats.putIfAbsent(person, () => []);
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final messages = _chats[person]!;
+          return Padding(
+            padding: EdgeInsets.only(
+              left: 16,
+              right: 16,
+              top: 16,
+              bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
             ),
-            const Divider(),
-            Expanded(
-              child: ListView.builder(
-                itemCount: messages.length,
-                itemBuilder: (_, i) {
-                  final m = messages[i];
-                  final isMe = m['me'] == true;
-                  return Align(
-                    alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
-                    child: Container(
-                      margin: const EdgeInsets.symmetric(vertical: 4),
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: isMe ? AppColors.primary : Colors.grey.shade200,
-                        borderRadius: BorderRadius.circular(14),
+            child: SizedBox(
+              height: 420,
+              child: Column(
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        person,
+                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
                       ),
-                      child: Text(
-                        (m['text'] ?? '').toString(),
-                        style: TextStyle(color: isMe ? Colors.white : Colors.black87),
+                      TextButton.icon(
+                        onPressed: () async {
+                          await _changeCoins(-20, 'Sent Rose to $person');
+                          setModalState(() {
+                            messages.add({'me': true, 'text': '🌹 Sent a Rose (20 coins)'});
+                          });
+                          setState(() {});
+                        },
+                        icon: const Icon(Icons.local_florist, size: 18),
+                        label: const Text('Gift 20'),
                       ),
-                    ),
-                  );
-                },
-              ),
-            ),
+                    ],
+                  ),
+                  const Divider(),
+                  Expanded(
+                    child: ListView.builder(
+                      itemCount: messages.length,
+                      itemBuilder: (_, i) {
+                        final m = messages[i];
+                        final isMe = m['me'] == true;
+                        return Align(
+                          alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
+                          child: Container(
+                            margin: const EdgeInsets.symmetric(vertical: 4),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: isMe ? AppColors.primary : Colors.grey.shade200,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Text(
+                              (m['text'] ?? '').toString(),
+                              style: TextStyle(color: isMe ? Colors.white : Colors.black87),
+                            ),
+                          ),
+                        );
                       },
                     ),
                   ),
@@ -263,10 +276,12 @@ child: Column(
                       IconButton(
                         icon: const Icon(Icons.send, color: AppColors.primary),
                         onPressed: () {
-                          final text = controller.text.trim();
-                          if (text.isEmpty) return;
+                          final t = controller.text.trim();
+                          if (t.isEmpty) return;
                           controller.clear();
-                          setModalState(() => messages.add({'me': true, 'text': text}));
+                          setModalState(() {
+                            messages.add({'me': true, 'text': t});
+                          });
                           setState(() {});
                         },
                       ),
@@ -486,7 +501,9 @@ child: Column(
                 },
                 child: Container(
                   decoration: BoxDecoration(
-                    color: occupant == null ? Colors.grey.shade200 : AppColors.primary.withOpacity(0.15),
+                    color: occupant == null
+                        ? Colors.grey.shade200
+                        : AppColors.primary.withOpacity(0.18),
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: AppColors.primary),
                   ),
@@ -529,13 +546,6 @@ child: Column(
                   setState(() => _liveMessages.add('$_userName: $t'));
                 },
               ),
-              IconButton(
-                icon: const Icon(Icons.card_giftcard, color: AppColors.accentPurple),
-                onPressed: () async {
-                  await _changeCoins(-30, 'Sent Party Gift');
-                  setState(() => _liveMessages.add('$_userName sent a VIP Gift (30 coins)!'));
-                },
-              ),
             ],
           ),
         ],
@@ -544,14 +554,13 @@ child: Column(
   }
 
   Widget _buildMeTab() {
-    final labels = ['Main', 'Photo 2', 'Photo 3', 'Photo 4', 'Photo 5', '+'];
-    return SingleChildScrollView(
+    const labels = ['Main', 'Photo 2', 'Photo 3', 'Photo 4', 'Photo 5', 'Photo 6'];
+    return ListView(
       padding: const EdgeInsets.all(16),
-      child: Column(
-        children: [
-          CircleAvatar(
-            radius: 42,
-            backgroundColor: AppColors.primary.withOpacity(0.15),
+      children: [
+        Center(
+          child: CircleAvatar(
+            radius: 44,
             backgroundImage: _photos[0] != null ? FileImage(_photos[0]!) : null,
             child: _photos[0] == null
                 ? Text(
@@ -560,113 +569,126 @@ child: Column(
                   )
                 : null,
           ),
-          const SizedBox(height: 10),
-          Text(_userName, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-          Text(_userBio, style: const TextStyle(color: Colors.grey)),
-          const SizedBox(height: 16),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.monetization_on, color: AppColors.primary),
-              title: Text('$_coins Coins'),
-              subtitle: const Text('Tap to recharge'),
-              trailing: ElevatedButton(
-                onPressed: _openRechargeSheet,
-                child: const Text('+ Coins'),
-              ),
+        ),
+        const SizedBox(height: 10),
+        Center(
+          child: Text(_userName, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+        ),
+        Center(child: Text(_userBio, style: const TextStyle(color: Colors.grey))),
+        const SizedBox(height: 16),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.monetization_on, color: AppColors.primary),
+            title: Text('$_coins Coins'),
+            subtitle: const Text('Tap to recharge'),
+            trailing: ElevatedButton(
+              onPressed: _openRechargeSheet,
+              child: const Text('+ Coins'),
             ),
           ),
-          const SizedBox(height: 12),
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 3,
-              crossAxisSpacing: 8,
-              mainAxisSpacing: 8,
-            ),
-            itemCount: 6,
-            itemBuilder: (_, i) {
-              final img = _photos[i];
-              return InkWell(
-                onTap: () => _pickPhoto(i),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: Colors.black12),
-                    image: img != null
-                        ? DecorationImage(image: FileImage(img), fit: BoxFit.cover)
-                        : null,
-                  ),
-                  child: img == null
-                      ? Center(child: Text(labels[i], style: const TextStyle(fontWeight: FontWeight.w600)))
+        ),
+        const SizedBox(height: 12),
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 3,
+            crossAxisSpacing: 8,
+            mainAxisSpacing: 8,
+          ),
+          itemCount: 6,
+          itemBuilder: (_, i) {
+            final img = _photos[i];
+            return InkWell(
+              onTap: () => _pickPhoto(i),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: Colors.black12),
+                  image: img != null
+                      ? DecorationImage(image: FileImage(img), fit: BoxFit.cover)
                       : null,
                 ),
-              );
+                child: img == null
+                    ? Center(
+                        child: Text(labels[i], style: const TextStyle(fontWeight: FontWeight.w500)),
+                      )
+                    : null,
+              ),
+            );
+          },
+        ),
+        const SizedBox(height: 16),
+        ListTile(
+          title: const Text('Gender'),
+          trailing: DropdownButton<String>(
+            value: _gender,
+            items: const [
+              DropdownMenuItem(value: 'Male', child: Text('Male')),
+              DropdownMenuItem(value: 'Female', child: Text('Female')),
+            ],
+            onChanged: (v) {
+              if (v != null) setState(() => _gender = v);
             },
           ),
-          const SizedBox(height: 16),
-          ListTile(
-            title: const Text('Gender'),
-            trailing: DropdownButton<String>(
-              value: _gender,
-              items: const [
-                DropdownMenuItem(value: 'Male', child: Text('Male')),
-                DropdownMenuItem(value: 'Female', child: Text('Female')),
-              ],
-              onChanged: (v) {
-                if (v != null) setState(() => _gender = v);
-              },
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.edit),
-            title: const Text('Edit Name & Bio'),
-            onTap: () {
-              final nameC = TextEditingController(text: _userName);
-              final bioC = TextEditingController(text: _userBio);
-              showDialog<void>(
-                context: context,
-                builder: (ctx) => AlertDialog(
-                  title: const Text('Edit Profile'),
-                  content: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      TextField(controller: nameC, decoration: const InputDecoration(labelText: 'Name')),
-                      TextField(controller: bioC, decoration: const InputDecoration(labelText: 'Bio')),
-                    ],
-                  ),
-                  actions: [
-                    TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-                    ElevatedButton(
-                      onPressed: () {
-                        setState(() {
-                          _userName = nameC.text.trim().isEmpty ? _userName : nameC.text.trim();
-                          _userBio = bioC.text.trim();
-                        });
-                        Navigator.pop(ctx);
-                      },
-                      child: const Text('Save'),
+        ),
+        ListTile(
+          leading: const Icon(Icons.edit),
+          title: const Text('Edit Name & Bio'),
+          onTap: () {
+            final nameC = TextEditingController(text: _userName);
+            final bioC = TextEditingController(text: _userBio);
+            showDialog<void>(
+              context: context,
+              builder: (ctx) => AlertDialog(
+                title: const Text('Edit Profile'),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: nameC,
+                      decoration: const InputDecoration(labelText: 'Name'),
+                    ),
+                    TextField(
+                      controller: bioC,
+                      decoration: const InputDecoration(labelText: 'Bio'),
                     ),
                   ],
                 ),
-              );
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.logout, color: Colors.red),
-            title: const Text('Logout'),
-            onTap: () async {
-              if (widget.firebaseReady) {
-                try {
-                  await FirebaseAuth.instance.signOut();
-                } catch (_) {}
-              }
-              _toast('Signed out');
-            },
-          ),
-        ],
-      ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text('Cancel'),
+                  ),
+                  ElevatedButton(
+                    onPressed: () {
+                      setState(() {
+                        _userName = nameC.text.trim().isEmpty ? _userName : nameC.text.trim();
+                        _userBio = bioC.text.trim();
+                      });
+                      Navigator.pop(ctx);
+                    },
+                    child: const Text('Save'),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+        ListTile(
+          leading: const Icon(Icons.logout, color: Colors.red),
+          title: const Text('Logout'),
+          onTap: () async {
+            if (widget.firebaseReady) {
+              try {
+                await FirebaseAuth.instance.signOut();
+              } catch (_) {}
+            }
+            _toast('Signed out');
+          },
+        ),
+      ],
     );
   }
 

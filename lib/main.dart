@@ -128,9 +128,7 @@ final List> _profiles = [
     if (delta < 0 && _coins + delta < 0) {
       _toast('Not enough coins. Recharge first.');
       _openRechargeSheet();
-      return;
-    }
-    setState(() => _coins += delta);
+    const Text('[12/31/2026 3:57 AM] Abuki:', textAlign: TextAlign.center),
     _toast('$reason (${delta > 0 ? '+$delta' : '$delta'} coins)');
 
     final user = widget.firebaseReady ? FirebaseAuth.instance.currentUser : null;
@@ -243,12 +241,12 @@ final List> _profiles = [
                         icon: const Icon(Icons.local_florist, size: 18),
                         label: const Text('Gift 20'),
                       ),
-                    ],
+    final DocumentReference> userDocRef;
                   ),
                   const Divider(),
                   Expanded(
                     child: ListView.builder(
-                      itemCount: messages.length,
+return StreamBuilder<DocumentSnapshot>>(
                       itemBuilder: (_, i) {
                         final m = messages[i];
                         final isMe = m['me'] == true;
@@ -266,7 +264,7 @@ final List> _profiles = [
                               style: TextStyle(color: isMe ? Colors.white : Colors.black87),
                             ),
                           ),
-                        );
+  Text('Coins: $coins'),
                       },
                     ),
                   ),

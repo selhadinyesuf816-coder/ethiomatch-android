@@ -53,10 +53,10 @@ class _EthioMatchHomeState extends State<EthioMatchHome> {
   String _userBio = 'Addis Ababa • Music, coffee & good vibes';
   String _gender = 'Male';
 
-  final ImagePicker _picker = ImagePicker();
+
   final List<File?> _photos = List<File?>.filled(6, null);
 
-final List> _profiles = [
+final List> _profiles = [)
     {
       'name': 'Selam, 24',
       'city': 'Addis Ababa',
@@ -80,7 +80,7 @@ final List> _profiles = [
 
   final List<String> _likedBy = ['Selam (24)', 'Hanna (22)', 'Rahel (25)'];
 
-  final Map<String, List>> _chats = {
+ final Map<String, List<dynamic>> _chats = {
     'Selam (24)': [
       {'me': false, 'text': 'Hi! Saw your profile on EthioMatch.'},
       {'me': true, 'text': 'Hey Selam! Welcome to the chat.'},
@@ -125,7 +125,7 @@ final List> _profiles = [
   }
 
   Future<void> _changeCoins(int delta, String reason) async {
-    if (delta < 0 && _coins + delta < 0) {
+    if (delta < 0 && _coins + delta < 0) }
       _toast('Not enough coins. Recharge first.');
       _openRechargeSheet();
     const Text('[12/31/2026 3:57 AM] Abuki:', textAlign: TextAlign.center),
@@ -225,7 +225,7 @@ final List> _profiles = [
                 children: [
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
+                    children: ]
                       Text(
                         person,
                         style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
@@ -244,7 +244,7 @@ final List> _profiles = [
     final DocumentReference> userDocRef;
                   ),
                   const Divider(),
-                  Expanded(
+                  Expanded)
                     child: ListView.builder(
 return StreamBuilder<DocumentSnapshot>>(
                       itemBuilder: (_, i) {

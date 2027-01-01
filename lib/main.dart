@@ -56,7 +56,7 @@ class _EthioMatchHomeState extends State<EthioMatchHome> {
 
   final List<File?> _photos = List<File?>.filled(6, null);
 
-final List> _profiles = [)
+final List> _profiles = [];
     {
       'name': 'Selam, 24',
       'city': 'Addis Ababa',
@@ -124,15 +124,13 @@ final List> _profiles = [)
     } catch (_) {}
   }
 
-  Future<void> _changeCoins(int delta, String reason) async {
-    if (delta < 0 && _coins + delta < 0) }
-      _toast('Not enough coins. Recharge first.');
-      _openRechargeSheet();
-    const Text('[12/31/2026 3:57 AM] Abuki:', textAlign: TextAlign.center),
-    _toast('$reason (${delta > 0 ? '+$delta' : '$delta'} coins)');
+Future<void> _changeCoins(int delta, String reason) async {
+  if (delta < 0 && _coins + delta < 0) {
+    _toast('Not enough coins. Recharge first.');
+    return;
+  }
 
-    final user = widget.firebaseReady ? FirebaseAuth.instance.currentUser : null;
-    if (user != null && widget.firebaseReady) {
+  final user = widget.firebaseReady ? FirebaseAuth.instance.currentUser : null;
       try {
         await FirebaseFirestore.instance.runTransaction((tx) async {
           final ref = FirebaseFirestore.instance.collection('users').doc(user.uid);
@@ -204,67 +202,53 @@ final List> _profiles = [)
   }
 
   void _openChatSheet(String person) {
-    final controller = TextEditingController();
-    _chats.putIfAbsent(person, () => []);
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) {
-          final messages = _chats[person]!;
-          return Padding(
-            padding: EdgeInsets.only(
-              left: 16,
-              right: 16,
-              top: 16,
-              bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
+child: Column(
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  person,
+                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                ),
+                TextButton.icon(
+                  onPressed: () async {
+                    await _changeCoins(-20, 'Sent Rose to $person');
+                    setModalState(() {
+                      messages.add({'me': true, 'text': '🌹 Sent a Rose (20 coins)'});
+                    });
+                    setState(() {});
+                  },
+                  icon: const Icon(Icons.local_florist, size: 18),
+                  label: const Text('Gift 20'),
+                ),
+              ],
             ),
-            child: SizedBox(
-              height: 420,
-              child: Column(
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: ]
-                      Text(
-                        person,
-                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+            const Divider(),
+            Expanded(
+              child: ListView.builder(
+                itemCount: messages.length,
+                itemBuilder: (_, i) {
+                  final m = messages[i];
+                  final isMe = m['me'] == true;
+                  return Align(
+                    alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(vertical: 4),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: isMe ? AppColors.primary : Colors.grey.shade200,
+                        borderRadius: BorderRadius.circular(14),
                       ),
-                      TextButton.icon(
-                        onPressed: () async {
-                          await _changeCoins(-20, 'Sent Rose to $person');
-                          setModalState(() {
-                            messages.add({'me': true, 'text': '🌹 Sent a Rose (20 coins)'});
-                          });
-                          setState(() {});
-                        },
-                        icon: const Icon(Icons.local_florist, size: 18),
-                        label: const Text('Gift 20'),
+                      child: Text(
+                        (m['text'] ?? '').toString(),
+                        style: TextStyle(color: isMe ? Colors.white : Colors.black87),
                       ),
-    final DocumentReference> userDocRef;
-                  ),
-                  const Divider(),
-                  Expanded)
-                    child: ListView.builder(
-return StreamBuilder<DocumentSnapshot>>(
-                      itemBuilder: (_, i) {
-                        final m = messages[i];
-                        final isMe = m['me'] == true;
-                        return Align(
-                          alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
-                          child: Container(
-                            margin: const EdgeInsets.symmetric(vertical: 4),
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                            decoration: BoxDecoration(
-                              color: isMe ? AppColors.primary : Colors.grey.shade200,
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: Text(
-                              m['text'] as String,
-                              style: TextStyle(color: isMe ? Colors.white : Colors.black87),
-                            ),
-                          ),
-  Text('Coins: $coins'),
+                    ),
+                  );
+                },
+              ),
+            ),
                       },
                     ),
                   ),

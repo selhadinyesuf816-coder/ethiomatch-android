@@ -54,7 +54,7 @@ class _EthioMatchHomeState extends State<EthioMatchHome> {
 
   final List<File?> _photos = List<File?>.filled(6, null);
 
-  final List> _profiles = [
+  final Map<String, List>> _chats = {
     {
       'name': 'Selam, 24',
       'city': 'Addis Ababa',
@@ -77,9 +77,9 @@ class _EthioMatchHomeState extends State<EthioMatchHome> {
 
   int _profileIndex = 0;
 
-  final List<String> _likedBy = ['Selam (24)', 'Hanna (22)', 'Rahel (25)'];
+final Map<String, List>> _chats = {
 
-  final Map<String, List>> _chats = {
+  
     'Selam (24)': [
       {'me': false, 'text': 'Hi! Saw your profile on EthioMatch.'},
       {'me': true, 'text': 'Hey Selam! Welcome to the chat.'},

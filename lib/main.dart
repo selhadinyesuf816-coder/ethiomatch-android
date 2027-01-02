@@ -54,7 +54,7 @@ class _EthioMatchHomeState extends State<EthioMatchHome> {
 
   final List<File?> _photos = List<File?>.filled(6, null);
 
-  final Map<String, List>> _chats = {
+  final List<Map<String, String>> _profiles = [
     {
       'name': 'Selam, 24',
       'city': 'Addis Ababa',
@@ -77,9 +77,7 @@ class _EthioMatchHomeState extends State<EthioMatchHome> {
 
   int _profileIndex = 0;
 
-final Map<String, List>> _chats = {
-
-  
+  final Map<String, List<Map<String, dynamic>>> _chats = {
     'Selam (24)': [
       {'me': false, 'text': 'Hi! Saw your profile on EthioMatch.'},
       {'me': true, 'text': 'Hey Selam! Welcome to the chat.'},
@@ -88,6 +86,8 @@ final Map<String, List>> _chats = {
       {'me': false, 'text': 'Are you joining the party room tonight?'},
     ],
   };
+
+  final List<String> _likedBy = [];
 
   bool _isLive = false;
   String _activeRoom = 'Habesha Night Party';
@@ -412,7 +412,8 @@ final Map<String, List>> _chats = {
       itemCount: names.length,
       itemBuilder: (_, i) {
         final name = names[i];
-        final last = _chats[name]!.last['text'] as String;
+        final messages = _chats[name]!;
+        final last = messages.isEmpty ? 'No messages yet' : messages.last['text'] as String;
         return Card(
           child: ListTile(
             leading: CircleAvatar(child: Text(name[0])),

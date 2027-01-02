@@ -16,7 +16,7 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _tabIndex = 0;
 
-DocumentReference> get _userRef =>
+  DocumentReference<Map<String, dynamic>> get _userRef =>
       FirebaseFirestore.instance.collection('users').doc(widget.user.uid);
 
   String _chatIdFor(String otherUid) {
@@ -77,7 +77,7 @@ DocumentReference> get _userRef =>
               ),
               const Divider(),
               Expanded(
-                child: StreamBuilder<QuerySnapshot>>(
+                child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
                   stream: FirebaseFirestore.instance
                       .collection('chats')
                       .doc(chatId)
@@ -182,6 +182,7 @@ DocumentReference> get _userRef =>
               const SizedBox(height: 10),
               DropdownButtonFormField<String>(
                 initialValue: method,
+                isExpanded: true,
                 items: const [
                   DropdownMenuItem(value: 'Telebirr', child: Text('Telebirr')),
                   DropdownMenuItem(value: 'CBE', child: Text('Commercial Bank of Ethiopia (CBE)')),
@@ -239,10 +240,10 @@ DocumentReference> get _userRef =>
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<DocumentSnapshot>>(
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
       stream: _userRef.snapshots(),
       builder: (context, userSnap) {
-        final me = userSnap.data?.data() ?? {};
+        final me = userSnap.data?.data() ?? <String, dynamic>{};
         final coins = (me['coins'] as int?) ?? 0;
         final myName = (me['name'] ?? widget.user.displayName ?? 'User').toString();
         final myBio = (me['bio'] ?? '').toString();
@@ -284,7 +285,7 @@ DocumentReference> get _userRef =>
   }
 
   Widget _buildDiscoverTab() {
-    return StreamBuilder<QuerySnapshot>>(
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: FirebaseFirestore.instance.collection('users').limit(30).snapshots(),
       builder: (context, snap) {
         final others = (snap.data?.docs ?? [])
@@ -334,7 +335,7 @@ DocumentReference> get _userRef =>
   }
 
   Widget _buildLikesTab() {
-    return StreamBuilder<QuerySnapshot>>(
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: _userRef.collection('likes').snapshots(),
       builder: (context, snap) {
         final docs = snap.data?.docs ?? [];
@@ -363,7 +364,7 @@ DocumentReference> get _userRef =>
   }
 
   Widget _buildChatsTab() {
-    return StreamBuilder<QuerySnapshot>>(
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: FirebaseFirestore.instance
           .collection('chats')
           .where('members', arrayContains: widget.user.uid)
